@@ -228,6 +228,113 @@
     }
   );
 
+  lista.push(
+    {
+      slug: 'precio-con-iva', corto: 'Precio de venta con IVA',
+      titulo: 'Calculadora de precio de venta con IVA incluido',
+      resumen: 'A qué precio publicar para pagar el IVA y quedarte con el margen que quieres.',
+      campos: [...costos, num('publicidad', 'Publicidad por cada venta', 6), num('margen', 'Margen que quieres ganar', 25, '%'), num('iva', 'IVA de tu país', 16, '%')],
+      calcular(v) {
+        const libre = 1 - v.comision / 100 * (1 + v.iva / 100) - v.margen / 100;
+        if (libre <= 0) return falta('Publica a', 'La comisión más el margen se comen todo el precio. Baja el margen que pides.');
+        const base = (v.costo + v.envio + v.fija + v.publicidad) / libre;
+        const total = base * (1 + v.iva / 100);
+        const comision = total * v.comision / 100 + v.fija;
+        return { etiqueta: 'Publica a (IVA incluido)', valor: dinero(total),
+          lineas: [['Precio sin IVA', dinero(base)], ['IVA', dinero(total - base)], ['Comisiones', dinero(comision)], ['Te queda', dinero(base * v.margen / 100)]],
+          aviso: aviso('bien', 'Supone costos sin IVA y margen sobre el precio sin IVA. Tu contador puede confirmar qué IVA puedes descontar.') };
+      },
+      formula: 'Precio sin IVA = (producto + envío + cargo fijo + publicidad) ÷ (1 − comisión % × (1 + IVA %) − margen %). Precio final = precio sin IVA × (1 + IVA %).',
+      preguntas: [['¿La comisión se cobra sobre el precio con IVA?', 'Aquí se supone que sí, porque se calcula sobre lo que paga el cliente. Revísalo en las condiciones de tu plataforma.']]
+    },
+    {
+      slug: 'shopify', corto: 'Ganancia en Shopify',
+      titulo: 'Calculadora de ganancia y comisiones para Shopify',
+      resumen: 'Cuánto te deja cada venta contando pasarela, plan mensual y publicidad.',
+      campos: [num('precio', 'Precio de venta', 29.9), num('costo', 'Lo que te cuesta el producto', 8), num('envio', 'Envío que pagas tú', 4), num('comision', 'Comisión de la pasarela', 2.9, '%'), num('fija', 'Cargo fijo por venta', 0.3), num('extra', 'Comisión extra de Shopify (pasarela externa)', 0, '%'), num('plan', 'Plan y apps al mes', 39), num('ventas', 'Ventas al mes', 100, 'uds.'), num('publicidad', 'Publicidad por cada venta', 6)],
+      calcular(v) {
+        if (!(v.ventas > 0)) return falta('Ganancia por venta', 'Escribe cuántas ventas haces al mes.');
+        const comision = v.precio * (v.comision + v.extra) / 100 + v.fija;
+        const plan = v.plan / v.ventas;
+        const ganancia = v.precio - v.costo - v.envio - comision - plan - v.publicidad;
+        return { etiqueta: 'Ganancia por venta', valor: dinero(ganancia),
+          reparto: reparto(v.precio, v.costo, v.envio, comision + plan, v.publicidad, ganancia),
+          lineas: [['Precio', dinero(v.precio)], ['Producto y envío', dinero(-v.costo - v.envio)], ['Comisiones', dinero(-comision)], ['Plan y apps por venta', dinero(-plan)], ['Publicidad', dinero(-v.publicidad)], ['Al mes', dinero(ganancia * v.ventas)]],
+          aviso: consejoMargen(ganancia, v.precio) };
+      },
+      formula: 'Ganancia = precio − producto − envío − precio × (pasarela % + extra %) − cargo fijo − (plan ÷ ventas) − publicidad.',
+      preguntas: [['¿Qué comisiones pongo?', 'Las de tu plan y tu pasarela, que cambian según el país. Están en la configuración de pagos de tu tienda.']]
+    },
+    {
+      slug: 'amazon-fba', corto: 'Ganancia en Amazon FBA',
+      titulo: 'Calculadora de ganancia para Amazon FBA',
+      resumen: 'Comisión por referencia, tarifa de logística y almacenamiento, restados de una vez.',
+      campos: [num('precio', 'Precio de venta', 25), num('costo', 'Lo que te cuesta el producto', 6), num('envio', 'Envío a la bodega, por unidad', 1), num('comision', 'Comisión por referencia', 15, '%'), num('fba', 'Tarifa de logística por unidad', 4), num('almacen', 'Almacenamiento por unidad', 0.2), num('publicidad', 'Publicidad por venta', 3)],
+      calcular(v) {
+        const cargos = v.precio * v.comision / 100 + v.fba + v.almacen;
+        const ganancia = v.precio - v.costo - v.envio - cargos - v.publicidad;
+        const invertido = v.costo + v.envio;
+        return { etiqueta: 'Ganancia por unidad', valor: dinero(ganancia),
+          reparto: reparto(v.precio, v.costo, v.envio, cargos, v.publicidad, ganancia),
+          lineas: [['Precio', dinero(v.precio)], ['Producto y envío a bodega', dinero(-invertido)], ['Cargos de Amazon', dinero(-cargos)], ['Publicidad', dinero(-v.publicidad)], ['Retorno sobre lo invertido', invertido > 0 ? pct(ganancia / invertido * 100) : '—']],
+          aviso: consejoMargen(ganancia, v.precio) };
+      },
+      formula: 'Ganancia = precio − producto − envío a bodega − precio × comisión % − logística − almacenamiento − publicidad.',
+      preguntas: [['¿Dónde veo las tarifas reales?', 'En la calculadora de ingresos de tu cuenta de vendedor. Cambian según país, categoría, tamaño y temporada.']]
+    },
+    {
+      slug: 'mercado-pago', corto: 'Comisión Mercado Pago',
+      titulo: 'Calculadora de comisiones de Mercado Pago: cuánto recibes',
+      resumen: 'Cuánto llega a tu cuenta de un cobro y cuánto pedir para recibir el total.',
+      campos: [num('importe', 'Importe que cobras', 100), num('comision', 'Comisión por cobro', 3.5, '%'), num('fija', 'Cargo fijo por cobro', 0), num('iva', 'IVA sobre la comisión', 16, '%')],
+      calcular(v) {
+        const tasa = v.comision / 100 * (1 + v.iva / 100);
+        if (tasa >= 1) return falta('Recibes', 'La comisión con IVA tiene que ser menor que 100%.');
+        const fija = v.fija * (1 + v.iva / 100);
+        const cargo = v.importe * tasa + fija;
+        const recibes = v.importe - cargo;
+        return { etiqueta: 'Recibes', valor: dinero(recibes),
+          lineas: [['Cobras', dinero(v.importe)], ['Comisión con IVA', dinero(-cargo)], ['Para recibir ' + dinero(v.importe) + ', cobra', dinero((v.importe + fija) / (1 - tasa))]],
+          aviso: recibes <= 0 ? aviso('mal', 'El cargo se lleva todo el cobro.') : aviso('bien', 'La tarifa de ejemplo no es oficial: usa la que aparece en tu cuenta.') };
+      },
+      formula: 'Recibes = importe − (importe × comisión % + cargo fijo) × (1 + IVA %).',
+      preguntas: [['¿Y los meses sin intereses?', 'Tienen un costo adicional. Súmalo a la comisión por cobro.'], ['¿La tarifa es la misma siempre?', 'No. Cambia según país, medio de pago y plazo para disponer del dinero.']]
+    },
+    {
+      slug: 'dropshipping', corto: 'Rentabilidad dropshipping',
+      titulo: 'Calculadora de rentabilidad para dropshipping',
+      resumen: 'Comprueba si un producto aguanta la publicidad y las devoluciones antes de anunciarlo.',
+      campos: [num('precio', 'Precio de venta', 35), num('costo', 'Precio del proveedor', 12), num('envio', 'Envío', 3), num('comision', 'Comisión de la pasarela', 5, '%'), num('fija', 'Cargo fijo por venta', 0.3), num('publicidad', 'Publicidad por cada venta', 12), num('devoluciones', 'Pedidos devueltos', 5, '%')],
+      calcular(v) {
+        if (v.devoluciones > 100) return falta('Ganancia media por pedido', 'Las devoluciones no pueden pasar del 100%.');
+        const perdido = v.precio * v.devoluciones / 100;
+        const comision = v.precio * v.comision / 100 + v.fija;
+        const antes = v.precio - perdido - v.costo - v.envio - comision;
+        const ganancia = antes - v.publicidad;
+        return { etiqueta: 'Ganancia media por pedido', valor: dinero(ganancia),
+          lineas: [['Precio', dinero(v.precio)], ['Devoluciones', dinero(-perdido)], ['Proveedor y envío', dinero(-v.costo - v.envio)], ['Comisiones', dinero(-comision)], ['Publicidad', dinero(-v.publicidad)], ['Máximo en publicidad por venta', dinero(Math.max(antes, 0))]],
+          aviso: consejoMargen(ganancia, v.precio) };
+      },
+      formula: 'Ganancia = precio × (1 − devueltos %) − proveedor − envío − precio × comisión % − cargo fijo − publicidad.',
+      preguntas: [['¿Cómo cuenta las devoluciones?', 'Supone que devuelves el precio y no recuperas ni el producto, ni el envío, ni la comisión.']]
+    },
+    {
+      slug: 'comision-ventas', corto: 'Comisión por ventas',
+      titulo: 'Calculadora de comisiones por ventas para vendedores',
+      resumen: 'Cuánto cobra un vendedor con sueldo base, comisión y extra por pasar la meta.',
+      campos: [num('ventas', 'Ventas del mes', 10000), num('comision', 'Comisión', 5, '%'), num('meta', 'Meta del mes', 8000), num('extra', 'Extra sobre lo que pase la meta', 3, '%'), num('base', 'Sueldo base', 400)],
+      calcular(v) {
+        const comision = v.ventas * v.comision / 100;
+        const bono = Math.max(v.ventas - v.meta, 0) * v.extra / 100;
+        return { etiqueta: 'Total a cobrar', valor: dinero(v.base + comision + bono),
+          lineas: [['Sueldo base', dinero(v.base)], ['Comisión', dinero(comision)], ['Extra por pasar la meta', dinero(bono)]],
+          aviso: v.ventas >= v.meta ? aviso('bien', 'Meta cumplida.') : aviso('medio', 'Faltan ' + dinero(v.meta - v.ventas) + ' para llegar a la meta.') };
+      },
+      formula: 'Total = sueldo base + ventas × comisión % + (ventas − meta, si es positivo) × extra %.',
+      preguntas: [['¿Incluye impuestos o retenciones?', 'No. Es el importe antes de descuentos de ley.']]
+    }
+  );
+
   root.CALCULADORAS = lista;
   if (typeof module !== 'undefined') module.exports = lista;
 })(typeof window !== 'undefined' ? window : globalThis);
