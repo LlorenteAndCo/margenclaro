@@ -30,7 +30,7 @@ document.querySelectorAll('[data-calc]').forEach(caja => {
       s.className = 'c' + i;
       return s;
     }));
-    el('.r-leyenda').replaceChildren(...partes.map(([n, p], i) => {
+    el('.r-leyenda').replaceChildren(...partes.map(([n, p], i) => [n, p, i]).filter(x => x[1] > 0).map(([n, p, i]) => {
       const li = document.createElement('li');
       const c = document.createElement('i');
       c.className = 'c' + i;

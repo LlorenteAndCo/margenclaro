@@ -137,6 +137,97 @@
     }
   ];
 
+  const falta = (etiqueta, texto) => ({ etiqueta, valor: '—', lineas: [], aviso: aviso('mal', texto) });
+  const consejoMargen = (ganancia, total) => {
+    const m = total > 0 ? ganancia / total * 100 : 0;
+    return ganancia <= 0 ? aviso('mal', 'Con estos números pierdes dinero en cada venta. Sube el precio o baja costos.')
+      : m < 15 ? aviso('medio', 'Te queda un ' + pct(m) + ' de margen. Es justo: revisa envío y precio.')
+      : aviso('bien', 'Te queda un ' + pct(m) + ' de margen por venta.');
+  };
+
+  lista.push(
+    {
+      slug: 'paypal', corto: 'Comisión PayPal',
+      titulo: 'Calculadora de comisión PayPal: cuánto recibes y cuánto cobrar',
+      resumen: 'Mira cuánto te llega de un cobro y cuánto pedir para recibir el importe completo.',
+      campos: [num('importe', 'Importe que cobras', 100), num('comision', 'Comisión de tu cuenta', 5.4, '%'), num('fija', 'Cargo fijo por cobro', 0.3)],
+      calcular(v) {
+        if (v.comision >= 100) return falta('Recibes', 'La comisión tiene que ser menor que 100%.');
+        const cargo = v.importe * v.comision / 100 + v.fija;
+        const cobrar = (v.importe + v.fija) / (1 - v.comision / 100);
+        const recibes = v.importe - cargo;
+        return { etiqueta: 'Recibes', valor: dinero(recibes),
+          lineas: [['Cobras', dinero(v.importe)], ['Comisión total', dinero(-cargo)], ['Para recibir ' + dinero(v.importe) + ', cobra', dinero(cobrar)]],
+          aviso: recibes <= 0 ? aviso('mal', 'El cargo se lleva todo el cobro.') : aviso('bien', 'La tarifa de ejemplo no es oficial: usa la que aparece en tu cuenta.') };
+      },
+      formula: 'Recibes = importe − (importe × comisión %) − cargo fijo. Para recibir un importe: (importe + cargo fijo) ÷ (1 − comisión %).',
+      preguntas: [['¿Qué comisión cobra PayPal?', 'Cambia según país, moneda y tipo de cobro. Mírala en la página de tarifas de tu cuenta.'], ['¿Puedo trasladar la comisión al cliente?', 'Depende de las condiciones de la plataforma y de las leyes de tu país. Compruébalo antes.']]
+    },
+    {
+      slug: 'mercado-libre', corto: 'Ganancia en Mercado Libre',
+      titulo: 'Calculadora de ganancia para vender en Mercado Libre',
+      resumen: 'Resta comisión, cargo fijo, envío y retenciones antes de publicar.',
+      campos: [num('precio', 'Precio de publicación', 30), num('costo', 'Lo que te cuesta el producto', 10), num('comision', 'Comisión por venta', 15, '%'), num('fija', 'Cargo fijo por venta', 1), num('envio', 'Envío que pagas tú', 4), num('retencion', 'Impuestos retenidos', 0, '%')],
+      calcular(v) {
+        const cargos = v.precio * (v.comision + v.retencion) / 100 + v.fija;
+        const ganancia = v.precio - v.costo - v.envio - cargos;
+        return { etiqueta: 'Ganancia por venta', valor: dinero(ganancia),
+          reparto: reparto(v.precio, v.costo, v.envio, cargos, 0, ganancia),
+          lineas: [['Precio', dinero(v.precio)], ['Producto', dinero(-v.costo)], ['Envío', dinero(-v.envio)], ['Comisión y retenciones', dinero(-cargos)]],
+          aviso: consejoMargen(ganancia, v.precio) };
+      },
+      formula: 'Ganancia = precio − producto − envío − precio × (comisión % + retención %) − cargo fijo.',
+      preguntas: [['¿De dónde saco la comisión?', 'Del simulador de costos de tu cuenta de vendedor. Depende del país, la categoría y el tipo de publicación.'], ['¿Sirve para varias monedas?', 'Sí. Escribe todas las cifras en la misma moneda.']]
+    },
+    {
+      slug: 'tiktok-shop', corto: 'Ganancia en TikTok Shop',
+      titulo: 'Calculadora de ganancia para TikTok Shop con comisión de afiliado',
+      resumen: 'Cuánto te queda cuando además de la plataforma le pagas a un creador.',
+      campos: [num('precio', 'Precio de venta', 25), num('costo', 'Lo que te cuesta el producto', 7), num('envio', 'Envío que pagas tú', 3), num('comision', 'Comisión de la plataforma', 8, '%'), num('afiliado', 'Comisión del creador', 15, '%'), num('publicidad', 'Publicidad por venta', 2)],
+      calcular(v) {
+        const cargos = v.precio * (v.comision + v.afiliado) / 100;
+        const ganancia = v.precio - v.costo - v.envio - cargos - v.publicidad;
+        return { etiqueta: 'Ganancia por venta', valor: dinero(ganancia),
+          reparto: reparto(v.precio, v.costo, v.envio, cargos, v.publicidad, ganancia),
+          lineas: [['Precio', dinero(v.precio)], ['Producto', dinero(-v.costo)], ['Envío', dinero(-v.envio)], ['Plataforma y creador', dinero(-cargos)], ['Publicidad', dinero(-v.publicidad)]],
+          aviso: consejoMargen(ganancia, v.precio) };
+      },
+      formula: 'Ganancia = precio − producto − envío − precio × (plataforma % + creador %) − publicidad.',
+      preguntas: [['¿Las comisiones son las oficiales?', 'No. Son un ejemplo: escribe las de tu país y las que acuerdes con cada creador.']]
+    },
+    {
+      slug: 'envio', corto: 'Peso volumétrico y envío',
+      titulo: 'Calculadora de peso volumétrico y costo de envío',
+      resumen: 'Las paqueterías cobran el mayor entre el peso real y el que ocupa la caja.',
+      campos: [num('largo', 'Largo de la caja', 40, 'cm'), num('ancho', 'Ancho', 30, 'cm'), num('alto', 'Alto', 20, 'cm'), num('peso', 'Peso real', 2, 'kg'), num('divisor', 'Divisor de tu paquetería', 5000, '÷'), num('tarifa', 'Tarifa por kg', 3)],
+      calcular(v) {
+        if (!(v.divisor > 0)) return falta('Peso que te cobran', 'El divisor tiene que ser mayor que 0.');
+        const volumetrico = v.largo * v.ancho * v.alto / v.divisor;
+        const cobrado = Math.max(volumetrico, v.peso);
+        return { etiqueta: 'Peso que te cobran', valor: cobrado.toFixed(2) + ' kg',
+          lineas: [['Peso real', v.peso.toFixed(2) + ' kg'], ['Peso volumétrico', volumetrico.toFixed(2) + ' kg'], ['Costo estimado', dinero(cobrado * v.tarifa)]],
+          aviso: volumetrico > v.peso ? aviso('medio', 'Pagas por el tamaño, no por el peso. Una caja más ajustada te ahorra dinero.') : aviso('bien', 'Te cobran el peso real: el tamaño de la caja está bien.') };
+      },
+      formula: 'Peso volumétrico = largo × ancho × alto ÷ divisor. Se cobra el mayor entre ese y el peso real.',
+      preguntas: [['¿Qué divisor uso?', 'El que indique tu paquetería. 5000 es un valor habitual, pero no es igual en todas.'], ['¿Incluye recargos?', 'No. Seguro, zonas remotas y combustible van aparte.']]
+    },
+    {
+      slug: 'iva', corto: 'IVA',
+      titulo: 'Calculadora de IVA: sumar o quitar el impuesto',
+      resumen: 'Añade el IVA a un precio o descubre cuánto lleva uno que ya lo incluye.',
+      campos: [num('importe', 'Importe', 100), num('tasa', 'Tipo de IVA de tu país', 16, '%')],
+      calcular(v) {
+        const con = v.importe * (1 + v.tasa / 100);
+        const base = v.importe / (1 + v.tasa / 100);
+        return { etiqueta: 'Precio con IVA añadido', valor: dinero(con),
+          lineas: [['IVA que se suma', dinero(con - v.importe)], ['Si el importe ya lo incluía, base', dinero(base)], ['Si ya lo incluía, IVA', dinero(v.importe - base)]],
+          aviso: aviso('bien', 'El tipo cambia según país y producto. Confírmalo en la web oficial de impuestos.') };
+      },
+      formula: 'Con IVA = importe × (1 + tipo %). Para quitarlo: base = total ÷ (1 + tipo %).',
+      preguntas: [['¿Por qué no basta con restar el porcentaje?', 'Porque el IVA se calculó sobre la base, no sobre el total. Al 16%, un total de 116 lleva 16 de IVA, no 18.56.']]
+    }
+  );
+
   root.CALCULADORAS = lista;
   if (typeof module !== 'undefined') module.exports = lista;
 })(typeof window !== 'undefined' ? window : globalThis);
