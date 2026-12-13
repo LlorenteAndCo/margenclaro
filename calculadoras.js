@@ -335,6 +335,119 @@
     }
   );
 
+  lista.push(
+    {
+      slug: 'etsy', corto: 'Ganancia en Etsy',
+      titulo: 'Calculadora de ganancia y comisiones para Etsy',
+      resumen: 'Cuánto te queda de una venta en Etsy, contando transacción, cobro y publicación.',
+      campos: [num('precio', 'Precio del producto', 30), num('cobrado', 'Envío que le cobras al cliente', 4), num('costo', 'Lo que te cuesta hacerlo o comprarlo', 8), num('envio', 'Envío que pagas tú', 5), num('comision', 'Comisión por transacción', 6.5, '%'), num('pago', 'Comisión por el cobro', 3, '%'), num('fija', 'Cargo fijo por cobro', 0.25), num('publicacion', 'Tarifa de publicación', 0.2), num('publicidad', 'Publicidad por venta', 2)],
+      calcular(v) {
+        const total = v.precio + v.cobrado;
+        const cargos = total * (v.comision + v.pago) / 100 + v.fija + v.publicacion;
+        const ganancia = total - v.costo - v.envio - cargos - v.publicidad;
+        return { etiqueta: 'Ganancia por venta', valor: dinero(ganancia),
+          reparto: reparto(total, v.costo, v.envio, cargos, v.publicidad, ganancia),
+          lineas: [['El cliente paga', dinero(total)], ['Producto', dinero(-v.costo)], ['Envío', dinero(-v.envio)], ['Comisiones de Etsy', dinero(-cargos)], ['Publicidad', dinero(-v.publicidad)]],
+          aviso: consejoMargen(ganancia, total) };
+      },
+      formula: 'Ganancia = (precio + envío cobrado) × (1 − transacción % − cobro %) − cargo fijo − publicación − producto − envío − publicidad.',
+      preguntas: [['¿Son las tarifas oficiales?', 'No. Son un ejemplo: cambian según el país. Mira las tuyas en tu cuenta de vendedor.'], ['¿Incluye impuestos o anuncios externos?', 'No los incluye aparte. Si los pagas, súmalos en publicidad por venta.']]
+    },
+    {
+      slug: 'stripe', corto: 'Comisión Stripe',
+      titulo: 'Calculadora de comisiones de Stripe: cuánto recibes',
+      resumen: 'Cuánto te llega de un cobro y cuánto pedir para recibir el importe completo.',
+      campos: [num('importe', 'Importe que cobras', 100), num('comision', 'Comisión por cobro', 2.9, '%'), num('fija', 'Cargo fijo por cobro', 0.3), num('extra', 'Recargo por tarjeta extranjera o cambio de moneda', 0, '%')],
+      calcular(v) {
+        const tasa = (v.comision + v.extra) / 100;
+        if (tasa >= 1) return falta('Recibes', 'Las comisiones tienen que sumar menos de 100%.');
+        const cargo = v.importe * tasa + v.fija;
+        const recibes = v.importe - cargo;
+        return { etiqueta: 'Recibes', valor: dinero(recibes),
+          lineas: [['Cobras', dinero(v.importe)], ['Comisión total', dinero(-cargo)], ['Para recibir ' + dinero(v.importe) + ', cobra', dinero((v.importe + v.fija) / (1 - tasa))]],
+          aviso: recibes <= 0 ? aviso('mal', 'El cargo se lleva todo el cobro.') : aviso('bien', 'La tarifa de ejemplo no es oficial: usa la que aparece en tu cuenta.') };
+      },
+      formula: 'Recibes = importe − importe × (comisión % + recargo %) − cargo fijo.',
+      preguntas: [['¿Y los meses sin intereses?', 'Tienen un costo adicional. Súmalo en el recargo.'], ['¿Incluye impuestos sobre la comisión?', 'No. Si en tu país se cobran, súmalos al porcentaje.']]
+    },
+    {
+      slug: 'importacion', corto: 'Costo de importación',
+      titulo: 'Calculadora de costo de importación por unidad',
+      resumen: 'Cuánto te cuesta cada producto ya puesto en tu país, con flete, arancel e impuesto.',
+      campos: [num('costo', 'Precio de cada unidad', 5), num('unidades', 'Unidades que traes', 100, 'uds.'), num('flete', 'Flete de todo el pedido', 150), num('seguro', 'Seguro', 10), num('arancel', 'Arancel de tu producto', 10, '%'), num('iva', 'IVA de importación', 16, '%'), num('otros', 'Agente, aduana y otros gastos', 40)],
+      calcular(v) {
+        if (!(v.unidades > 0)) return falta('Costo por unidad', 'Escribe cuántas unidades traes.');
+        const mercancia = v.costo * v.unidades;
+        const base = mercancia + v.flete + v.seguro;
+        const arancel = base * v.arancel / 100;
+        const iva = (base + arancel) * v.iva / 100;
+        const total = base + arancel + iva + v.otros;
+        return { etiqueta: 'Costo por unidad puesta', valor: dinero(total / v.unidades),
+          lineas: [['Mercancía', dinero(mercancia)], ['Flete y seguro', dinero(v.flete + v.seguro)], ['Arancel', dinero(arancel)], ['IVA de importación', dinero(iva)], ['Otros gastos', dinero(v.otros)], ['Total del pedido', dinero(total)]],
+          aviso: aviso('medio', 'Es una estimación: cada país calcula el arancel y el IVA a su manera. Confírmalo con tu aduana o agente.') };
+      },
+      formula: 'Base = mercancía + flete + seguro. Total = base + arancel + IVA sobre (base + arancel) + otros gastos. Unidad = total ÷ unidades.',
+      preguntas: [['¿Dónde miro el arancel?', 'Depende del código de tu producto y del país de origen. Lo publica la aduana de tu país.'], ['¿El IVA es un costo?', 'Si puedes descontarlo en tu declaración, pon 0 para ver tu costo sin él.']]
+    },
+    {
+      slug: 'impresion-3d', corto: 'Precio de impresión 3D',
+      titulo: 'Calculadora de costos y precio de impresión 3D',
+      resumen: 'Material, luz, desgaste, tu trabajo y las piezas que fallan, en un solo precio.',
+      campos: [num('gramos', 'Filamento que usa la pieza', 80, 'g'), num('kilo', 'Precio del kilo de filamento', 20), num('horas', 'Horas de impresión', 5, 'h'), num('vatios', 'Consumo de la impresora', 120, 'W'), num('kwh', 'Precio del kWh', 0.15), num('desgaste', 'Desgaste de la máquina por hora', 0.2), num('minutos', 'Tu trabajo en la pieza', 15, 'min'), num('hora', 'Lo que vale tu hora', 10), num('fallos', 'Impresiones que fallan', 5, '%'), num('margen', 'Margen que quieres ganar', 40, '%')],
+      calcular(v) {
+        if (v.fallos >= 100 || v.margen >= 100) return falta('Precio de venta', 'Los fallos y el margen tienen que ser menores que 100%.');
+        const material = v.gramos / 1000 * v.kilo;
+        const luz = v.vatios / 1000 * v.horas * v.kwh;
+        const desgaste = v.horas * v.desgaste;
+        const trabajo = v.minutos / 60 * v.hora;
+        const costo = (material + luz + desgaste + trabajo) / (1 - v.fallos / 100);
+        const precio = costo / (1 - v.margen / 100);
+        return { etiqueta: 'Precio de venta', valor: dinero(precio),
+          lineas: [['Material', dinero(material)], ['Luz', dinero(luz)], ['Desgaste', dinero(desgaste)], ['Tu trabajo', dinero(trabajo)], ['Costo con fallos', dinero(costo)], ['Ganancia', dinero(precio - costo)]],
+          aviso: aviso('bien', 'No incluye comisiones de tienda ni envío. Súmalos si vendes por internet.') };
+      },
+      formula: 'Costo = (material + luz + desgaste + trabajo) ÷ (1 − fallos %). Precio = costo ÷ (1 − margen %).',
+      preguntas: [['¿Cómo sé los gramos y las horas?', 'El programa que prepara la impresión los estima antes de imprimir.'], ['¿Qué pongo en desgaste?', 'Lo que te costó la impresora y sus repuestos, dividido entre las horas que esperas usarla.']]
+    },
+    {
+      slug: 'hecho-a-mano', corto: 'Precio de productos hechos a mano',
+      titulo: 'Calculadora de precio para productos hechos a mano',
+      resumen: 'Para velas, joyería o costura: cobra materiales, tus horas, gastos y ganancia.',
+      campos: [num('materiales', 'Materiales de cada pieza', 6), num('empaque', 'Empaque', 1), num('horas', 'Horas que te lleva', 2, 'h'), num('hora', 'Lo que vale tu hora', 8), num('fijos', 'Gastos fijos al mes', 60), num('piezas', 'Piezas que vendes al mes', 30, 'uds.'), num('comision', 'Comisión de la tienda o pasarela', 10, '%'), num('margen', 'Margen además de tu sueldo', 20, '%')],
+      calcular(v) {
+        if (!(v.piezas > 0)) return falta('Precio de venta', 'Escribe cuántas piezas vendes al mes.');
+        const libre = 1 - v.comision / 100 - v.margen / 100;
+        if (libre <= 0) return falta('Precio de venta', 'La comisión más el margen llegan al 100%. Baja el margen que pides.');
+        const trabajo = v.horas * v.hora;
+        const fijos = v.fijos / v.piezas;
+        const costo = v.materiales + v.empaque + trabajo + fijos;
+        const precio = costo / libre;
+        return { etiqueta: 'Vende a', valor: dinero(precio),
+          lineas: [['Materiales y empaque', dinero(v.materiales + v.empaque)], ['Tu trabajo', dinero(trabajo)], ['Gastos fijos por pieza', dinero(fijos)], ['Comisiones', dinero(precio * v.comision / 100)], ['Ganancia además de tu sueldo', dinero(precio * v.margen / 100)]],
+          aviso: aviso('bien', 'Compara con piezas parecidas. Si no se paga, revisa tus horas antes de regalar tu trabajo.') };
+      },
+      formula: 'Precio = (materiales + empaque + horas × valor de tu hora + gastos fijos ÷ piezas) ÷ (1 − comisión % − margen %).',
+      preguntas: [['¿Por qué cobrar mis horas y además un margen?', 'Las horas son tu sueldo. El margen sirve para que el negocio crezca y aguante imprevistos.']]
+    },
+    {
+      slug: 'roas-acos', corto: 'ROAS y ACOS',
+      titulo: 'Calculadora de ROAS y ACOS: convierte uno en otro',
+      resumen: 'Escribe lo vendido y lo gastado en anuncios, y mira las dos medidas y si ganas.',
+      campos: [num('ventas', 'Ventas que trajeron los anuncios', 500), num('gasto', 'Gasto en anuncios', 125), num('margen', 'Margen antes de publicidad', 35, '%')],
+      calcular(v) {
+        if (!(v.ventas > 0) || !(v.gasto > 0)) return falta('ROAS', 'Las ventas y el gasto tienen que ser mayores que 0.');
+        const roas = v.ventas / v.gasto;
+        const acos = v.gasto / v.ventas * 100;
+        const ganancia = v.ventas * v.margen / 100 - v.gasto;
+        return { etiqueta: 'ROAS', valor: roas.toFixed(2),
+          lineas: [['ACOS', pct(acos)], ['ACOS máximo sin perder', pct(v.margen)], ['ROAS mínimo sin perder', v.margen > 0 ? (100 / v.margen).toFixed(2) : '—'], ['Queda tras los anuncios', dinero(ganancia)]],
+          aviso: ganancia < 0 ? aviso('mal', 'Los anuncios cuestan más de lo que dejan esas ventas.') : aviso('bien', 'Los anuncios se pagan solos con este margen.') };
+      },
+      formula: 'ROAS = ventas ÷ gasto. ACOS = gasto ÷ ventas × 100. Uno es el inverso del otro.',
+      preguntas: [['¿Qué es el ACOS?', 'El porcentaje de las ventas que se fue en anuncios. Un ACOS de 25% equivale a un ROAS de 4.']]
+    }
+  );
+
   root.CALCULADORAS = lista;
   if (typeof module !== 'undefined') module.exports = lista;
 })(typeof window !== 'undefined' ? window : globalThis);
