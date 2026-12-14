@@ -45,3 +45,31 @@ document.querySelectorAll('[data-calc]').forEach(caja => {
   form.addEventListener('submit', e => e.preventDefault());
   pintar();
 });
+
+// Buscador de la portada: muestra las calculadoras que contienen todas las palabras, sin importar tildes
+document.querySelectorAll('.buscador').forEach(caja => {
+  const campo = caja.querySelector('input');
+  const resultados = caja.querySelector('ul');
+  const nada = caja.querySelector('p');
+  const limpiar = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const todas = [...resultados.children];
+  const filtrar = () => {
+    const palabras = limpiar(campo.value).split(/\s+/).filter(Boolean);
+    let hay = 0;
+    todas.forEach(li => {
+      const texto = limpiar(li.dataset.texto);
+      li.hidden = !palabras.every(p => texto.includes(p));
+      if (!li.hidden) hay++;
+    });
+    // Primero las que tienen las palabras en su nombre
+    const enNombre = li => palabras.every(p => limpiar(li.textContent).includes(p));
+    resultados.append(...[...todas].sort((a, b) => enNombre(b) - enNombre(a)));
+    resultados.hidden = !palabras.length || !hay;
+    nada.hidden = !palabras.length || hay > 0;
+  };
+  campo.addEventListener('input', filtrar);
+  campo.addEventListener('keydown', e => {
+    const primero = resultados.querySelector('li:not([hidden]) a');
+    if (e.key === 'Enter' && !resultados.hidden && primero) primero.click();
+  });
+});
