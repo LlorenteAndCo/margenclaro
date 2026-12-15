@@ -448,6 +448,111 @@
     }
   );
 
+  lista.push(
+    {
+      slug: 'markup', corto: 'Markup y recargo',
+      titulo: 'Calculadora de markup: precio de venta a partir del costo',
+      resumen: 'Suma tu recargo al costo y mira el precio, la ganancia y el margen que de verdad te queda.',
+      campos: [num('costo', 'Costo del producto (con envío y gastos)', 10), num('markup', 'Recargo (markup) que sumas', 60, '%')],
+      calcular(v) {
+        const precio = v.costo * (1 + v.markup / 100);
+        const ganancia = precio - v.costo;
+        const margen = precio > 0 ? ganancia / precio * 100 : 0;
+        const paraTreinta = 30 / 70 * 100;
+        return { etiqueta: 'Precio de venta', valor: dinero(precio),
+          lineas: [['Costo', dinero(v.costo)], ['Ganancia por unidad', dinero(ganancia)], ['Margen sobre el precio', pct(margen)], ['Recargo para un margen del 30%', pct(paraTreinta)]],
+          aviso: aviso('bien', 'Un recargo de ' + pct(v.markup) + ' da un margen de ' + pct(margen) + ': el margen es siempre menor, porque se calcula sobre el precio.') };
+      },
+      formula: 'Precio = costo × (1 + recargo %). Margen = (precio − costo) ÷ precio. Recargo para un margen m: m ÷ (1 − m).',
+      preguntas: [['¿Markup y margen son lo mismo?', 'No. El markup se calcula sobre el costo y el margen sobre el precio de venta. Un recargo del 100% da un margen del 50%.'], ['¿Incluye comisiones?', 'No. Si tu plataforma cobra comisión, mejor usa la calculadora de precio de venta.']]
+    },
+    {
+      slug: 'roi', corto: 'ROI de una inversión',
+      titulo: 'Calculadora de ROI: cuánto ganas por lo que inviertes',
+      resumen: 'Compara lo que pones con lo que recuperas, en porcentaje y por mes.',
+      campos: [num('inversion', 'Lo que inviertes', 1000), num('recuperas', 'Lo que recuperas en total', 1500), num('meses', 'Meses que tarda', 3, 'meses')],
+      calcular(v) {
+        if (!(v.inversion > 0)) return falta('ROI', 'Escribe cuánto inviertes.');
+        const ganancia = v.recuperas - v.inversion;
+        const roi = ganancia / v.inversion * 100;
+        return { etiqueta: 'ROI', valor: pct(roi),
+          lineas: [['Ganancia', dinero(ganancia)], ['Por cada $1 vuelven', dinero(v.recuperas / v.inversion)], ['ROI por mes (simple)', v.meses > 0 ? pct(roi / v.meses) : '—']],
+          aviso: ganancia < 0 ? aviso('mal', 'Recuperas menos de lo que pones: con estos números pierdes dinero.') : roi < 20 ? aviso('medio', 'Ganas poco para el tiempo y el riesgo. Compáralo con otras opciones.') : aviso('bien', 'Recuperas lo invertido y ganas ' + pct(roi) + ' extra.') };
+      },
+      formula: 'ROI = (lo que recuperas − lo que inviertes) ÷ lo que inviertes × 100. ROI por mes = ROI ÷ meses.',
+      preguntas: [['¿Qué cuento como inversión?', 'Todo lo que pones: producto, anuncios, herramientas y tu dinero parado.'], ['¿ROI y ROAS son lo mismo?', 'No. El ROAS mide ventas entre anuncios; el ROI mide la ganancia entre todo lo invertido.']]
+    },
+    {
+      slug: 'shein', corto: 'Ganancia vendiendo en Shein',
+      titulo: 'Calculadora de ganancia para vendedores de Shein',
+      resumen: 'Cuánto te queda por pedido restando producto, envío, comisión y devoluciones.',
+      campos: [num('precio', 'Precio de venta', 20), num('costo', 'Lo que te cuesta el producto', 6), num('envio', 'Envío que pagas tú', 2), num('comision', 'Comisión de la plataforma', 15, '%'), num('devoluciones', 'Pedidos devueltos', 5, '%'), num('publicidad', 'Publicidad por venta', 1)],
+      calcular(v) {
+        if (v.devoluciones > 100) return falta('Ganancia por pedido', 'Las devoluciones no pueden pasar del 100%.');
+        const perdido = v.precio * v.devoluciones / 100;
+        const comision = v.precio * v.comision / 100;
+        const ganancia = v.precio - perdido - v.costo - v.envio - comision - v.publicidad;
+        return { etiqueta: 'Ganancia por pedido', valor: dinero(ganancia),
+          reparto: reparto(v.precio, v.costo, v.envio, comision + perdido, v.publicidad, ganancia),
+          lineas: [['Precio', dinero(v.precio)], ['Devoluciones', dinero(-perdido)], ['Producto y envío', dinero(-v.costo - v.envio)], ['Comisión', dinero(-comision)], ['Publicidad', dinero(-v.publicidad)]],
+          aviso: consejoMargen(ganancia, v.precio) };
+      },
+      formula: 'Ganancia = precio × (1 − devueltos %) − producto − envío − precio × comisión % − publicidad.',
+      preguntas: [['¿Las tarifas son las de Shein?', 'No. Son un ejemplo: escribe las que aparecen en tu cuenta de vendedor, que cambian según país y programa.'], ['¿Cómo cuenta las devoluciones?', 'Supone que devuelves el precio y no recuperas ni el producto ni el envío.']]
+    },
+    {
+      slug: 'flete', corto: 'Costo de flete por unidad',
+      titulo: 'Calculadora de flete: cuánto suma el transporte a cada unidad',
+      resumen: 'Reparte flete, seguro y otros gastos entre las unidades y mira cuánto sube tu costo.',
+      campos: [num('flete', 'Flete de todo el pedido', 400), num('unidades', 'Unidades que transportas', 200, 'uds.'), num('valor', 'Valor de la mercancía', 2000), num('seguro', 'Seguro', 1, '%'), num('otros', 'Carga, descarga y otros gastos', 40)],
+      calcular(v) {
+        if (!(v.unidades > 0)) return falta('Flete por unidad', 'Escribe cuántas unidades transportas.');
+        const seguro = v.valor * v.seguro / 100;
+        const total = v.flete + seguro + v.otros;
+        const sube = v.valor > 0 ? total / v.valor * 100 : 0;
+        return { etiqueta: 'Flete por unidad', valor: dinero(total / v.unidades),
+          lineas: [['Flete', dinero(v.flete)], ['Seguro', dinero(seguro)], ['Otros gastos', dinero(v.otros)], ['Total del transporte', dinero(total)], ['Sube el costo de la mercancía', pct(sube)]],
+          aviso: sube > 30 ? aviso('medio', 'El transporte pesa mucho sobre el valor. Prueba pedidos más grandes o un transporte más barato.') : aviso('bien', 'Suma este importe al costo de cada unidad antes de fijar tu precio.') };
+      },
+      formula: 'Total = flete + valor × seguro % + otros gastos. Por unidad = total ÷ unidades.',
+      preguntas: [['¿Sirve para importar?', 'Para el transporte sí. Si además pagas aranceles e IVA de importación, usa la calculadora de costo de importación.']]
+    },
+    {
+      slug: 'precio-por-hora', corto: 'Precio por hora (freelance)',
+      titulo: 'Calculadora de precio por hora para freelancers y servicios',
+      resumen: 'Cuánto cobrar por hora para ganar lo que quieres después de gastos, impuestos y horas sin cobrar.',
+      campos: [num('ingreso', 'Lo que quieres ganar al mes, limpio', 1500), num('gastos', 'Gastos del negocio al mes', 200), num('impuestos', 'Impuestos sobre lo que facturas', 15, '%'), num('horas', 'Horas que trabajas a la semana', 40, 'h'), num('cobrables', 'Parte de esas horas que puedes cobrar', 60, '%'), num('libres', 'Semanas libres al año', 4, 'sem.')],
+      calcular(v) {
+        if (v.impuestos >= 100) return falta('Precio por hora', 'Los impuestos tienen que ser menores que 100%.');
+        const semanas = 52 - v.libres;
+        const horasMes = v.horas * semanas / 12 * v.cobrables / 100;
+        if (!(horasMes > 0)) return falta('Precio por hora', 'Con esas horas no queda tiempo para cobrar.');
+        const facturar = (v.ingreso + v.gastos) / (1 - v.impuestos / 100);
+        return { etiqueta: 'Cobra por hora', valor: dinero(facturar / horasMes),
+          lineas: [['Tienes que facturar al mes', dinero(facturar)], ['Horas cobrables al mes', horasMes.toFixed(1)], ['Un día de 8 horas', dinero(facturar / horasMes * 8)]],
+          aviso: aviso('bien', 'Cuenta solo las horas que cobras: reuniones, propuestas y cobros también te quitan tiempo.') };
+      },
+      formula: 'Facturar = (ingreso + gastos) ÷ (1 − impuestos %). Horas cobrables = horas × (52 − semanas libres) ÷ 12 × % cobrable. Precio = facturar ÷ horas cobrables.',
+      preguntas: [['¿Qué porcentaje de horas puedo cobrar?', 'Casi nunca todas. Entre 50% y 70% es habitual, porque el resto se va en buscar clientes y gestionar.'], ['¿Sirve para precio fijo por proyecto?', 'Sí: calcula las horas del proyecto y multiplícalas por este precio.']]
+    },
+    {
+      slug: 'amazon-kdp', corto: 'Regalías en Amazon KDP',
+      titulo: 'Calculadora de regalías para libros en Amazon KDP',
+      resumen: 'Cuánto ganas por cada libro impreso después del costo de imprimirlo.',
+      campos: [num('precio', 'Precio del libro', 9.99), num('paginas', 'Páginas', 200, 'págs.'), num('fijo', 'Costo fijo de impresión', 1), num('pagina', 'Costo de impresión por página', 0.012), num('regalia', 'Porcentaje de regalía', 60, '%'), num('ventas', 'Libros que vendes al mes', 50, 'uds.')],
+      calcular(v) {
+        const impresion = v.fijo + v.paginas * v.pagina;
+        const ganancia = v.precio * v.regalia / 100 - impresion;
+        const minimo = v.regalia > 0 ? impresion / (v.regalia / 100) : null;
+        return { etiqueta: 'Ganas por libro', valor: dinero(ganancia),
+          lineas: [['Regalía bruta', dinero(v.precio * v.regalia / 100)], ['Costo de imprimir', dinero(-impresion)], ['Precio mínimo para no perder', minimo === null ? '—' : dinero(minimo)], ['Al mes', dinero(ganancia * v.ventas)]],
+          aviso: ganancia <= 0 ? aviso('mal', 'Con ese precio pierdes dinero en cada libro. Súbelo o reduce páginas.') : aviso('bien', 'Los costos de ejemplo no son oficiales: usa los de la calculadora de tu cuenta KDP.') };
+      },
+      formula: 'Ganancia = precio × regalía % − (costo fijo + páginas × costo por página).',
+      preguntas: [['¿Dónde veo el costo real de imprimir?', 'En la calculadora de tu cuenta de KDP. Cambia según país, tipo de papel y color.'], ['¿Sirve para libros digitales?', 'No. El libro digital no tiene costo de impresión y las reglas de regalía son otras.']]
+    }
+  );
+
   root.CALCULADORAS = lista;
   if (typeof module !== 'undefined') module.exports = lista;
 })(typeof window !== 'undefined' ? window : globalThis);
